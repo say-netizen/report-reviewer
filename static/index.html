@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>レポート添削サービス</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    .review-content h2 {
+      font-size: 1.2rem; font-weight: 700; margin-top: 1.5rem; margin-bottom: 0.5rem;
+      color: #1e40af; border-bottom: 2px solid #bfdbfe; padding-bottom: 0.25rem;
+    }
+    .review-content h3 {
+      font-size: 1rem; font-weight: 700; margin-top: 1rem; margin-bottom: 0.25rem;
+      color: #1d4ed8;
+    }
+    .review-content ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+    .review-content ol { list-style-type: decimal; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+    .review-content li { margin-bottom: 0.25rem; }
+    .review-content p { margin-bottom: 0.75rem; line-height: 1.75; }
+    .review-content strong { font-weight: 700; color: #1e3a8a; }
+    .review-content hr { border-color: #dbeafe; margin: 1.25rem 0; }
+    .drag-over { border-color: #3b82f6 !important; background-color: #eff6ff !important; }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans">
+
+  <header class="bg-blue-700 text-white shadow-md">
+    <div class="max-w-3xl mx-auto px-4 py-5">
+      <h1 class="text-2xl font-bold tracking-tight">レポート添削サービス</h1>
+      <p class="text-blue-200 text-sm mt-1">大学レポートの評価基準に基づいて AI が詳細に添削します</p>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 py-8 space-y-6">
+
+    <!-- Upload Card -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+      <h2 class="text-base font-semibold text-gray-700 mb-4">PDF をアップロード</h2>
+
+      <div id="dropZone"
+           class="border-2 border-dashed border-gray-300 rounded-lg p-10 text-center cursor-pointer transition-colors hover:border-blue-400 hover:bg-blue-50"
+           onclick="document.getElementById('fileInput').click()">
+        <div class="text-5xl mb-3 select-none">&#128196;</div>
+        <p class="text-gray-600 font-medium">クリックまたはドラッグ＆ドロップで PDF を選択</p>
+        <p class="text-gray-400 text-sm mt-1">最大ファイルサイズ: 10MB</p>
+        <input type="file" id="fileInput" accept=".pdf" class="hidden">
+      </div>
+
+      <div id="fileInfo" class="hidden mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200 flex items-center justify-between">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-blue-500 text-lg shrink-0">&#128196;</span>
+          <span id="fileName" class="text-blue-700 font-medium text-sm truncate"></span>
+        </div>
+        <button onclick="clearFile()" class="text-gray-400 hover:text-red-500 text-xs ml-2 shrink-0">削除</button>
+      </div>
+
+      <button id="submitBtn" onclick="submitFile()"
+              class="w-full mt-4 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors"
+              disabled>
+        添削を開始する
+      </button>
+    </div>
+
+    <!-- Loading -->
+    <div id="loading" class="hidden bg-white rounded-xl shadow-sm border border-gray-200 p-10 text-center">
+      <div class="inline-block w-10 h-10 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-4"></div>
+      <p class="text-gray-600 font-medium">AI がレポートを分析中...</p>
+      <p class="text-gray-400 text-sm mt-1">しばらくお待ちください（30〜60秒ほどかかる場合があります）</p>
+    </div>
+
+    <!-- Error -->
+    <div id="error" class="hidden bg-red-50 rounded-xl border border-red-200 p-5">
+      <div class="flex items-start gap-3">
+        <span class="text-red-500 text-xl shrink-0">&#9888;</span>
+        <div>
+          <p class="font-semibold text-red-700 text-sm">エラーが発生しました</p>
+          <p id="errorMessage" class="text-red-600 text-sm mt-1"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div id="results" class="hidden bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-semibold text-gray-700">添削結果</h2>
+        <span id="resultFileName" class="text-xs text-gray-400 truncate ml-2 max-w-xs"></span>
+      </div>
+      <div id="reviewContent" class="review-content text-gray-700 text-sm"></div>
+      <div class="mt-6 pt-4 border-t border-gray-100">
+        <button onclick="resetForm()" class="bg-gray-100 hover:bg-gray-200 text-gray-600 font-medium py-2 px-4 rounded-lg transition-colors text-sm">
+          別のレポートを添削する
+        </button>
+      </div>
+    </div>
+
+    <!-- Criteria Info -->
+    <div class="bg-blue-50 rounded-xl border border-blue-100 p-5">
+      <h3 class="font-semibold text-blue-800 text-sm mb-3">評価基準（各20点 / 計100点満点）</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-blue-700">
+        <div class="flex items-start gap-1.5">
+          <span class="font-bold text-blue-400 shrink-0">1.</span>
+          <span><strong>構成・形式</strong> — 序論・本論・結論、見出し</span>
+        </div>
+        <div class="flex items-start gap-1.5">
+          <span class="font-bold text-blue-400 shrink-0">2.</span>
+          <span><strong>論理性・一貫性</strong> — 主張・根拠・展開</span>
+        </div>
+        <div class="flex items-start gap-1.5">
+          <span class="font-bold text-blue-400 shrink-0">3.</span>
+          <span><strong>内容・分析の深さ</strong> — 課題への回答・考察</span>
+        </div>
+        <div class="flex items-start gap-1.5">
+          <span class="font-bold text-blue-400 shrink-0">4.</span>
+          <span><strong>参考文献・引用</strong> — 引用形式・文献リスト</span>
+        </div>
+        <div class="flex items-start gap-1.5">
+          <span class="font-bold text-blue-400 shrink-0">5.</span>
+          <span><strong>文章表現・学術的文体</strong> — である調・学術語彙</span>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="text-center text-gray-400 text-xs py-6">
+    Powered by Claude API
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
