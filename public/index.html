@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>レポート添削くん</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #f4f2ec; font-family: 'Hiragino Sans', 'Noto Sans JP', sans-serif; }
+
+    .comment-card {
+      border-left: 4px solid;
+      background: #fff;
+      border-radius: 0 10px 10px 0;
+      padding: 14px 16px;
+      position: relative;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    }
+    .comment-card::before {
+      content: '';
+      position: absolute;
+      left: -10px;
+      top: 16px;
+      border: 5px solid transparent;
+    }
+    .comment-good   { border-color: #4ade80; }
+    .comment-good::before   { border-right-color: #4ade80; }
+    .comment-issue  { border-color: #fbbf24; }
+    .comment-issue::before  { border-right-color: #fbbf24; }
+    .comment-advice { border-color: #60a5fa; }
+    .comment-advice::before { border-right-color: #60a5fa; }
+
+    .score-bar-track { background: #e5e0d8; border-radius: 99px; height: 8px; }
+    .score-bar-fill  { border-radius: 99px; height: 8px; transition: width 0.9s cubic-bezier(.4,0,.2,1); }
+
+    .grade-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 64px; height: 64px; border-radius: 50%;
+      font-size: 2rem; font-weight: 800; flex-shrink: 0;
+    }
+
+    .upload-zone {
+      border: 2px dashed #c9c3b8;
+      border-radius: 14px;
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: #4f6ef7;
+      background: #eef1ff;
+    }
+
+    .section-label {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+      color: #9c947e; text-transform: uppercase; margin-bottom: 10px;
+    }
+
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <header style="background:#1a1918;" class="text-white">
+    <div class="max-w-3xl mx-auto px-5 py-4 flex items-center gap-3">
+      <span class="text-xl">📝</span>
+      <div>
+        <h1 class="font-bold text-base tracking-tight">レポート添削くん</h1>
+        <p class="text-xs" style="color:#9c947e;">大学レポートをAIが本格添削</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 py-8 space-y-5">
+
+    <!-- Upload -->
+    <div class="bg-white rounded-2xl shadow-sm p-6" id="uploadSection">
+      <p class="section-label">レポートをアップロード</p>
+      <div class="upload-zone p-10 text-center" id="dropZone"
+           onclick="document.getElementById('fileInput').click()">
+        <div class="text-4xl mb-2 select-none">📄</div>
+        <p class="text-sm font-medium text-gray-600">クリックまたはドラッグ＆ドロップ</p>
+        <p class="text-xs text-gray-400 mt-1">PDF形式 / 最大10MB</p>
+        <input type="file" id="fileInput" accept=".pdf" class="hidden">
+      </div>
+
+      <div id="fileInfo" class="hidden mt-3 px-3 py-2 rounded-lg flex items-center justify-between"
+           style="background:#f0ede8;">
+        <span class="text-sm font-medium text-gray-700 truncate" id="fileName"></span>
+        <button onclick="clearFile()" class="text-xs text-gray-400 hover:text-red-500 ml-3 shrink-0">削除</button>
+      </div>
+
+      <button id="submitBtn" onclick="submitFile()" disabled
+              class="mt-4 w-full py-3 rounded-xl font-semibold text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed text-white"
+              style="background:#4f6ef7;">
+        添削する
+      </button>
+    </div>
+
+    <!-- Loading -->
+    <div id="loading" class="hidden bg-white rounded-2xl shadow-sm p-10 text-center">
+      <div class="spin inline-block w-10 h-10 rounded-full border-4 mb-4"
+           style="border-color:#e5e0d8; border-top-color:#4f6ef7;"></div>
+      <p class="font-semibold text-gray-700">AIが添削中...</p>
+      <p class="text-xs text-gray-400 mt-1">30〜60秒ほどかかります</p>
+    </div>
+
+    <!-- Error -->
+    <div id="error" class="hidden bg-white rounded-2xl shadow-sm p-5 border border-red-200">
+      <p class="font-semibold text-red-600 text-sm">⚠ エラー</p>
+      <p id="errorMessage" class="text-red-500 text-sm mt-1"></p>
+    </div>
+
+    <!-- Results -->
+    <div id="results" class="hidden space-y-5">
+
+      <!-- Score Card -->
+      <div class="bg-white rounded-2xl shadow-sm p-6">
+        <div class="flex items-center gap-5">
+          <div id="gradeBadge" class="grade-badge"></div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-baseline gap-2 mb-2">
+              <span id="scoreNum" class="text-3xl font-black text-gray-800"></span>
+              <span class="text-sm text-gray-400">/ 100点</span>
+              <span id="resultFilename" class="text-xs text-gray-400 ml-auto truncate max-w-xs hidden sm:block"></span>
+            </div>
+            <div class="score-bar-track">
+              <div id="scoreBar" class="score-bar-fill" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+        <p id="summary" class="text-sm text-gray-600 mt-4 leading-relaxed"></p>
+      </div>
+
+      <!-- Category Scores -->
+      <div class="bg-white rounded-2xl shadow-sm p-6">
+        <p class="section-label">カテゴリ別スコア</p>
+        <div id="categoryScores" class="space-y-4"></div>
+      </div>
+
+      <!-- Good Points -->
+      <div>
+        <p class="section-label px-1">✓ 良かった点</p>
+        <div id="goodPoints" class="space-y-2 pl-2"></div>
+      </div>
+
+      <!-- Issues -->
+      <div>
+        <p class="section-label px-1">⚠ 指摘事項</p>
+        <div id="issueCards" class="space-y-3 pl-2"></div>
+      </div>
+
+      <!-- Advice -->
+      <div>
+        <p class="section-label px-1">→ 改善アドバイス</p>
+        <div id="adviceCards" class="space-y-2 pl-2"></div>
+      </div>
+
+      <button onclick="resetForm()"
+              class="w-full py-2.5 rounded-xl text-sm font-medium transition"
+              style="background:#f0ede8; color:#6b6560;">
+        別のレポートを添削する
+      </button>
+
+    </div>
+  </main>
+
+  <footer class="text-center py-8 text-xs" style="color:#c9c3b8;">Powered by Claude API</footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
